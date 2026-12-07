@@ -232,30 +232,33 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Wait for Vercel preview deployment
-        uses: patrickedqvist/wait-for-vercel-preview@v1.3.2
-        id: vercel
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          max_timeout: 120
-
-      - name: Verify preview responds with HTTP 200
+      - name: Wait for Vercel preview and verify
         run: |
-          URL="${{ steps.vercel.outputs.url }}"
-          echo "Testing preview at: $URL"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL")
+          BRANCH="${{ github.head_ref }}"
+          BRANCH_SLUG=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')
+          URL="https://better-nhce-git-${BRANCH_SLUG}-pes2ug22cs153s-projects.vercel.app"
+          echo "Preview URL: $URL"
+
+          echo "Waiting for preview deployment to be ready..."
+          for i in $(seq 1 24); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" 2>/dev/null || echo "000")
+            if [ "$STATUS" = "200" ]; then
+              echo "Preview is live — HTTP 200 OK"
+              break
+            fi
+            echo "  Attempt $i/24 — HTTP $STATUS, waiting 5s..."
+            sleep 5
+          done
+
           if [ "$STATUS" != "200" ]; then
-            echo "::error::Preview deployment returned HTTP $STATUS (expected 200)"
+            echo "::error::Preview at $URL did not return HTTP 200 (got $STATUS)"
             exit 1
           fi
-          echo "Preview is live — HTTP 200 OK"
 
-      - name: Verify page contains app content
-        run: |
-          URL="${{ steps.vercel.outputs.url }}"
-          BODY=$(curl -s --max-time 15 "$URL")
+          echo "Checking page contains app content..."
+          BODY=$(curl -s --max-time 10 "$URL")
           if ! echo "$BODY" | grep -q "BetterNHCE"; then
-            echo "::error::Preview page does not contain 'BetterNHCE' — app may not be rendering"
+            echo "::error::Preview does not contain 'BetterNHCE' — app may not be rendering"
             exit 1
           fi
           echo "Preview contains expected app content"
