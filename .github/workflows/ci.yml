@@ -225,3 +225,37 @@ jobs:
             echo "::warning::Large files (>10MB) found:"
             echo "$LARGE"
           fi
+
+  # ── Smoke Test: Verify Preview Deployment ──
+  smoke-test:
+    name: Preview Smoke Test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Vercel preview deployment
+        uses: patrickedqvist/wait-for-vercel-preview@v1.3.2
+        id: vercel
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          max_timeout: 120
+
+      - name: Verify preview responds with HTTP 200
+        run: |
+          URL="${{ steps.vercel.outputs.url }}"
+          echo "Testing preview at: $URL"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL")
+          if [ "$STATUS" != "200" ]; then
+            echo "::error::Preview deployment returned HTTP $STATUS (expected 200)"
+            exit 1
+          fi
+          echo "Preview is live — HTTP 200 OK"
+
+      - name: Verify page contains app content
+        run: |
+          URL="${{ steps.vercel.outputs.url }}"
+          BODY=$(curl -s --max-time 15 "$URL")
+          if ! echo "$BODY" | grep -q "BetterNHCE"; then
+            echo "::error::Preview page does not contain 'BetterNHCE' — app may not be rendering"
+            exit 1
+          fi
+          echo "Preview contains expected app content"
