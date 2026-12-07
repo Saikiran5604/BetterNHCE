@@ -56,7 +56,7 @@ Browse notes, slides, question papers, question banks, and more — organized by
 │  │   Pages     │  │  Components  │  │       Lib              │  │
 │  │  /content   │  │  Navbar      │  │  firebase.ts (init)    │  │
 │  │  /chat      │  │  Footer      │  │  admin.ts (email chk)  │  │
-│  │  /questions │  │  PDFViewer   │  │  data.ts (subjects)    │  │
+│  │  /questions │  │              │  │  data.ts (subjects)    │  │
 │  │  /admin     │  │              │  │  urls.ts (embed URLs)  │  │
 │  │  /contribute│  │              │  │  useBookmarks.ts       │  │
 │  └─────────────┘  └──────────────┘  └────────────────────────┘  │
@@ -109,7 +109,6 @@ src/
 │   ├── globals.css         # Theme CSS variables + global styles
 │   ├── admin/
 │   │   ├── page.tsx        # Admin dashboard (approve/reject uploads)
-│   │   └── seed/page.tsx   # Admin-only content seeding/migration tool
 │   ├── chat/page.tsx       # Anonymous real-time chat
 │   ├── content/page.tsx    # Content browser + inline PDF viewer
 │   ├── contribute/page.tsx # Upload form for new content
@@ -119,7 +118,7 @@ src/
 ├── components/
 │   ├── Navbar.tsx          # Top navigation bar with theme toggle
 │   ├── Footer.tsx          # Site footer with links
-│   └── PDFViewer.tsx       # PDF rendering component
+│   └── ContentViewer.tsx   # Workspace-based file viewer with sidebar
 ├── context/
 │   ├── AuthContext.tsx      # Firebase Auth provider (Google sign-in)
 │   └── ThemeContext.tsx     # Dark/light theme provider
@@ -227,8 +226,8 @@ Set the same environment variables in **Vercel → Project → Settings → Envi
 ### Via static files (bulk)
 
 1. Place PDF files in `public/materials/<subject-folder>/`
-2. Use the admin seed page at `/admin/seed` to create Firestore docs pointing to those files
-3. The seed page creates docs as `pending` then updates to `approved` (matching Firestore rules)
+2. Create Firestore documents in the `content` collection pointing to those files, with `status: "pending"` and your `uploaderId`
+3. Approve them via the admin panel at `/admin`
 
 ### File URL format
 

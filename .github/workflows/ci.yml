@@ -65,9 +65,17 @@ jobs:
           fi
           echo "No .env files in repo."
 
+      - name: Check .env.local.example exists
+        run: |
+          if [ ! -f .env.local.example ]; then
+            echo "::error::.env.local.example is missing! New developers need this file for setup."
+            exit 1
+          fi
+          echo ".env.local.example exists."
+
       - name: Check for exposed email addresses
         run: |
-          EMAILS=$(grep -rEn '[a-zA-Z0-9._%+-]+@(gmail|yahoo|outlook|hotmail|katonic)\.[a-z]{2,}' --include="*.ts" --include="*.tsx" --include="*.json" --exclude-dir=node_modules --exclude-dir=.next --exclude="package-lock.json" . || true)
+          EMAILS=$(grep -rEn '[a-zA-Z0-9._%+-]+@(gmail|yahoo|outlook|hotmail|katonic)\.[a-z]{2,}' --include="*.ts" --include="*.tsx" --include="*.json" --include="*.md" --exclude-dir=node_modules --exclude-dir=.next --exclude="package-lock.json" --exclude="ci.yml" . || true)
           if [ -n "$EMAILS" ]; then
             echo "::error::Real email addresses found in source code!"
             echo "$EMAILS"
@@ -75,22 +83,14 @@ jobs:
           fi
           echo "No exposed emails found."
 
-  # ── Code Quality ──
+  # ── Code Quality (no npm needed — grep/find only) ──
   code-quality:
     name: Code Quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check for console.log in pages (should use console.error for errors only)
+      - name: Check for console.log in pages
         run: |
           LOGS=$(grep -rn 'console\.log' src/app/ src/components/ --include="*.tsx" --include="*.ts" || true)
           if [ -n "$LOGS" ]; then
@@ -116,10 +116,22 @@ jobs:
       - name: Check no hardcoded colors (should use CSS variables)
         run: |
           HARDCODED=$(grep -rEn '(color|background|border):\s*#[0-9a-fA-F]{3,8}' src/app/ src/components/ --include="*.tsx" || true)
+          if [ -z "$HARDCODED" ]; then
+            echo "No hardcoded colors found."
+            exit 0
+          fi
           FILTERED=$(echo "$HARDCODED" | grep -v 'globals.css' | grep -v '// ci-allow' | grep -v 'style={{' || true)
           if [ -n "$FILTERED" ]; then
             echo "::warning::Possible hardcoded colors found (prefer CSS variables):"
             echo "$FILTERED"
+          fi
+
+      - name: Check for 'any' type annotations
+        run: |
+          ANY_TYPES=$(grep -rEn ':\s*any\b|<any>' src/ --include="*.ts" --include="*.tsx" || true)
+          if [ -n "$ANY_TYPES" ]; then
+            echo "::warning::Explicit 'any' types found (prefer 'unknown' in catch blocks, specific types elsewhere):"
+            echo "$ANY_TYPES"
           fi
 
   # ── Firestore Rules Validation ──
@@ -149,7 +161,26 @@ jobs:
           fi
           echo "No open write rules found."
 
+      - name: Check field validation exists
+        run: |
+          MISSING=""
+          if ! grep -q 'hasOnly\|hasAll' firestore.rules; then
+            MISSING="No field validation (hasOnly/hasAll) found in firestore.rules"
+          fi
+          for COLLECTION in chat questions content; do
+            if ! grep -A 10 "match /${COLLECTION}/" firestore.rules | grep -q 'is string\|hasOnly\|hasAll'; then
+              MISSING="$MISSING\n  /${COLLECTION}/ collection missing field validation"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Firestore rules missing field validation:"
+            echo -e "$MISSING"
+            exit 1
+          fi
+          echo "Field validation present in all collections."
+
       - name: Check rules were modified (notify reviewer)
+        if: github.event_name == 'pull_request'
         run: |
           if git diff origin/main --name-only 2>/dev/null | grep -q 'firestore.rules'; then
             echo "::warning::firestore.rules was modified in this PR. Remember to deploy rules separately: firebase deploy --only firestore:rules"

@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { SYLLABUS_LINKS } from "@/lib/data";
-import { FileText, ExternalLink, ChevronDown, ChevronRight } from "lucide-react";
-import PDFViewer from "@/components/PDFViewer";
+import { FileText, ExternalLink, ChevronDown, ChevronRight, X, Maximize2, Minimize2, RotateCw } from "lucide-react";
 
 export default function SyllabusPage() {
   const [expandedYear, setExpandedYear] = useState<string | null>(SYLLABUS_LINKS[0]?.year ?? null);
@@ -93,7 +92,30 @@ export default function SyllabusPage() {
       </div>
 
       {viewingPdf && (
-        <PDFViewer url={viewingPdf.url} title={viewingPdf.title} onClose={() => setViewingPdf(null)} />
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-5 md:p-10"
+          onClick={(e) => { if (e.target === e.currentTarget) setViewingPdf(null); }}
+        >
+          <div
+            className="flex flex-col overflow-hidden w-full max-w-5xl h-[88vh] rounded-xl"
+            style={{ background: "var(--bg-card)", border: "1px solid var(--border)", boxShadow: "var(--shadow-lg)" }}
+          >
+            <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: "1px solid var(--border)", background: "var(--bg-secondary)" }}>
+              <h3 className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>{viewingPdf.title}</h3>
+              <div className="flex items-center gap-1">
+                <a href={viewingPdf.url} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg" style={{ color: "var(--text-muted)" }} title="Open in new tab">
+                  <ExternalLink size={15} />
+                </a>
+                <button onClick={() => setViewingPdf(null)} className="p-2 rounded-lg" style={{ color: "var(--text-muted)" }} title="Close">
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1">
+              <iframe src={viewingPdf.url} className="w-full h-full" title={viewingPdf.title} allow="autoplay" />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

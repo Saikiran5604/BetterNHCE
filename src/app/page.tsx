@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BookOpen, Upload, Eye, Users, FileText, Zap, ArrowRight } from "lucide-react";
+import { SUBJECTS, SEMESTERS, CONTENT_TYPES } from "@/lib/data";
 
 const FEATURES = [
   { icon: Eye, title: "No sign-up to view", desc: "Browse and view all materials without creating an account." },
@@ -82,9 +83,9 @@ export default function Home() {
         <div className="max-w-5xl mx-auto px-5 py-16 sm:px-8">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              ["4", "Semesters"],
-              ["15+", "Subjects"],
-              ["6", "Content types"],
+              [String(SEMESTERS.length), "Semesters"],
+              [String(SUBJECTS.length), "Subjects"],
+              [String(CONTENT_TYPES.length), "Content types"],
               ["Free", "Forever"],
             ].map(([val, label]) => (
               <div key={label} className="text-center p-5 rounded-xl" style={{ background: "var(--bg-secondary)" }}>
