@@ -25,7 +25,7 @@ export function useBookmarks() {
           setBookmarkedIds(new Set(snap.data().items || []));
         }
       })
-      .catch(() => {})
+      .catch((err) => console.error("Failed to load bookmarks:", err))
       .finally(() => setLoading(false));
   }, [user]);
 

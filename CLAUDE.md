@@ -29,7 +29,7 @@ There is NO backend server. All data operations happen client-side via Firebase 
 
 ```
 src/app/           → Pages (each folder = route)
-src/components/    → Navbar, Footer, PDFViewer
+src/components/    → Navbar, Footer, ContentViewer
 src/context/       → AuthContext (Firebase Auth), ThemeContext (dark/light)
 src/lib/           → Shared utilities
 public/materials/  → Static PDF files served directly

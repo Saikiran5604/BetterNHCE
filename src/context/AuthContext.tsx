@@ -34,8 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = async () => {
     try {
       await signInWithPopup(getFirebaseAuth(), googleProvider);
-    } catch (err: any) {
-      if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
+    } catch (err: unknown) {
+      const authErr = err as { code?: string };
+      if (authErr?.code !== "auth/popup-closed-by-user" && authErr?.code !== "auth/cancelled-popup-request") {
         console.error("Sign-in error:", err);
       }
     }

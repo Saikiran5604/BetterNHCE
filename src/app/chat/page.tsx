@@ -32,6 +32,7 @@ export default function ChatPage() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastSentRef = useRef<number>(0);
 
   useEffect(() => {
     const q = query(
@@ -55,6 +56,9 @@ export default function ChatPage() {
     e.preventDefault();
     const msg = text.trim();
     if (!msg || !user) return;
+    const now = Date.now();
+    if (now - lastSentRef.current < 2000) return;
+    lastSentRef.current = now;
     setSending(true);
     setText("");
     try {

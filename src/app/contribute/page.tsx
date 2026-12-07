@@ -65,10 +65,10 @@ export default function ContributePage() {
       setStatus("success");
       setTitle("");
       setDriveLink("");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Submit error:", err);
       setStatus("error");
-      setErrorMsg(err.message || "Submission failed. Please try again.");
+      setErrorMsg(err instanceof Error ? err.message : "Submission failed. Please try again.");
     } finally {
       setSubmitting(false);
     }

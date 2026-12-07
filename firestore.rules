@@ -21,10 +21,19 @@ service cloud.firestore {
     match /content/{document} {
       allow read: if true;
 
-      // Anyone signed in can create, but status MUST be "pending" and uploaderId must match
+      // Anyone signed in can create, but status MUST be "pending", uploaderId must match,
+      // and all required fields must be present with correct types
       allow create: if isSignedIn()
         && request.resource.data.status == "pending"
-        && request.resource.data.uploaderId == request.auth.uid;
+        && request.resource.data.uploaderId == request.auth.uid
+        && request.resource.data.keys().hasAll(['title', 'subject', 'subjectCode', 'semester', 'type', 'fileUrl', 'status', 'uploaderId', 'uploadedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+        && request.resource.data.subject is string
+        && request.resource.data.subjectCode is string
+        && request.resource.data.semester is int
+        && request.resource.data.type is string
+        && request.resource.data.fileUrl is string;
 
       // Admins can update any content (approve/reject workflow)
       // Uploaders can update their own content but cannot change status
@@ -40,12 +49,14 @@ service cloud.firestore {
         && (isAdminUser() || request.auth.uid == resource.data.uploaderId);
     }
 
-    // Contributors — users can only increment their own record via merge
+    // Contributors — users can only update specific fields on their own record
     // Admins can write to any contributor record (for approval flow)
     match /contributors/{userId} {
       allow read: if true;
       allow write: if isSignedIn()
-        && (request.auth.uid == userId || isAdminUser());
+        && (isAdminUser()
+          || (request.auth.uid == userId
+              && request.resource.data.keys().hasOnly(['displayName', 'photoURL', 'totalContributions', 'contributions'])));
     }
 
     // Bookmarks — each user can only read/write their own
@@ -54,19 +65,31 @@ service cloud.firestore {
     }
 
     // Chat — signed-in users can read all and create messages; only author or admin can delete
+    // Field validation: only allowed fields, text must be 1-500 chars
     match /chat/{messageId} {
       allow read: if true;
       allow create: if isSignedIn()
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['text', 'uid', 'createdAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
       allow delete: if isSignedIn()
         && (request.auth.uid == resource.data.uid || isAdminUser());
     }
 
     // Important Questions — signed-in users can read all and create; only author or admin can delete
+    // Field validation: only allowed fields, question must be 1-1000 chars
     match /questions/{questionId} {
       allow read: if true;
       allow create: if isSignedIn()
-        && request.resource.data.uid == request.auth.uid;
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['question', 'subject', 'subjectCode', 'uid', 'createdAt'])
+        && request.resource.data.question is string
+        && request.resource.data.question.size() > 0
+        && request.resource.data.question.size() <= 1000
+        && request.resource.data.subject is string
+        && request.resource.data.subjectCode is string;
       allow delete: if isSignedIn()
         && (request.auth.uid == resource.data.uid || isAdminUser());
     }

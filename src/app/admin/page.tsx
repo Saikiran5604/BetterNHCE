@@ -39,6 +39,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (!user || !envAdmin) { setLoading(false); return; }
     checkAdminAndFetch();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, envAdmin]);
 
   async function checkAdminAndFetch() {
@@ -69,11 +70,12 @@ export default function AdminPage() {
       const q = query(collection(db, "content"), where("status", "==", "pending"), orderBy("uploadedAt", "desc"));
       const snapshot = await getDocs(q);
       setPending(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })) as PendingItem[]);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Error fetching pending:", err);
-      const msg = err?.code === "failed-precondition"
+      const fbErr = err as { code?: string; message?: string };
+      const msg = fbErr?.code === "failed-precondition"
         ? "Firestore index is still building. Please wait a few minutes and refresh."
-        : err?.message || "Failed to load pending submissions.";
+        : fbErr?.message || "Failed to load pending submissions.";
       setFetchError(msg);
     } finally {
       setLoading(false);
@@ -130,12 +132,13 @@ export default function AdminPage() {
       const seen = new Map<string, string>();
       let removed = 0;
       for (const d of snap.docs) {
-        const title = d.data().title;
-        if (seen.has(title)) {
+        const data = d.data();
+        const key = `${data.title}||${data.subjectCode}||${data.type}`;
+        if (seen.has(key)) {
           await deleteDoc(doc(db, "content", d.id));
           removed++;
         } else {
-          seen.set(title, d.id);
+          seen.set(key, d.id);
         }
       }
       setDupResult(removed > 0 ? `Removed ${removed} duplicate${removed > 1 ? "s" : ""}.` : "No duplicates found.");
