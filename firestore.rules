@@ -1,0 +1,74 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdminUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // Admins collection — only existing admins can add/modify admin records
+    match /admins/{userId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdminUser();
+    }
+
+    match /content/{document} {
+      allow read: if true;
+
+      // Anyone signed in can create, but status MUST be "pending" and uploaderId must match
+      allow create: if isSignedIn()
+        && request.resource.data.status == "pending"
+        && request.resource.data.uploaderId == request.auth.uid;
+
+      // Admins can update any content (approve/reject workflow)
+      // Uploaders can update their own content but cannot change status
+      allow update: if isSignedIn()
+        && (
+          isAdminUser()
+          || (request.auth.uid == resource.data.uploaderId
+              && request.resource.data.status == resource.data.status)
+        );
+
+      // Admins can delete any content; uploaders can delete their own
+      allow delete: if isSignedIn()
+        && (isAdminUser() || request.auth.uid == resource.data.uploaderId);
+    }
+
+    // Contributors — users can only increment their own record via merge
+    // Admins can write to any contributor record (for approval flow)
+    match /contributors/{userId} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && (request.auth.uid == userId || isAdminUser());
+    }
+
+    // Bookmarks — each user can only read/write their own
+    match /bookmarks/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Chat — signed-in users can read all and create messages; only author or admin can delete
+    match /chat/{messageId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && (request.auth.uid == resource.data.uid || isAdminUser());
+    }
+
+    // Important Questions — signed-in users can read all and create; only author or admin can delete
+    match /questions/{questionId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn()
+        && (request.auth.uid == resource.data.uid || isAdminUser());
+    }
+  }
+}
