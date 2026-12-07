@@ -14,7 +14,7 @@ BetterNHCE is a community content hub for MTech CSE students at New Horizon Coll
 - **Tailwind CSS 4** — styling via CSS custom properties (see `globals.css` for theme vars)
 - **Firebase Auth** — Google sign-in only
 - **Cloud Firestore** — all data storage (no SQL, no backend server)
-- **Vercel** — hosting, deploy with `npx vercel --prod`
+- **Vercel** — hosting, auto-deploys from GitHub (push to `main` → production, PR branch → preview)
 
 ## Architecture
 
@@ -101,9 +101,26 @@ Create `src/app/<route>/page.tsx` with `"use client"` directive. Add to `NAV_LIN
 Edit `firestore.rules`, then deploy: `firebase deploy --only firestore:rules`
 
 ### Deploy
+Vercel is connected to GitHub and auto-deploys:
+- **PR opened/updated** → Vercel creates a **Preview** deployment (unique URL posted on the PR)
+- **PR merged to `main`** → Vercel auto-deploys to **Production** at `https://better-nhce.vercel.app`
+
+Manual deploy (only if auto-deploy is down):
 ```bash
 npx vercel --prod
 ```
+
+### Revert a Bad Deploy
+**Option A — Revert the merge commit (recommended):**
+```bash
+git revert -m 1 <merge-commit-hash>
+git push origin main
+# Vercel auto-deploys the reverted state
+```
+Or use GitHub's "Revert" button on the merged PR page, then merge the revert PR.
+
+**Option B — Instant Vercel rollback:**
+Vercel Dashboard → Deployments → find last good deploy → "..." → "Promote to Production"
 
 ## Gotchas
 
@@ -132,8 +149,8 @@ npx vercel --prod
    git push -u origin feat/your-feature-name
    gh pr create --title "feat: description" --body "What changed and why"
    ```
-4. A reviewer will verify the changes and merge if no issues are found
-5. After merge, the maintainer deploys with `npx vercel --prod`
+4. Vercel posts a **Preview URL** on the PR — reviewer tests the changes there
+5. Reviewer approves and merges → Vercel **auto-deploys to production**
 
 ### Branch Naming
 

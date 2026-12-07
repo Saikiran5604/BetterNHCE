@@ -2,11 +2,6 @@ function isLocalPath(url: string): boolean {
   return url.startsWith("/") && !url.startsWith("//");
 }
 
-export function isLocalFile(driveLink: string | undefined, fileUrl: string): boolean {
-  const raw = driveLink || fileUrl;
-  return !!raw && isLocalPath(raw);
-}
-
 function sanitizeUrl(url: string): string {
   try {
     const parsed = new URL(url);
