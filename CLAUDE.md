@@ -115,10 +115,80 @@ npx vercel --prod
 - **Theme** — Uses CSS custom properties (`var(--bg-primary)`, `var(--accent)`, etc.) defined in `globals.css`. Don't use hardcoded colors.
 - **No backend** — There is no API route, no server action, no middleware. Everything is client → Firestore direct.
 
+## Contributing — Branch & PR Workflow
+
+**Never push directly to `main`.** All changes go through a pull request.
+
+### Steps
+
+1. Create a feature branch from `main`:
+   ```bash
+   git checkout main && git pull
+   git checkout -b feat/your-feature-name
+   ```
+2. Make your changes, commit with clear messages
+3. Push your branch and open a PR:
+   ```bash
+   git push -u origin feat/your-feature-name
+   gh pr create --title "feat: description" --body "What changed and why"
+   ```
+4. A reviewer will verify the changes and merge if no issues are found
+5. After merge, the maintainer deploys with `npx vercel --prod`
+
+### Branch Naming
+
+| Prefix | Use |
+|--------|-----|
+| `feat/` | New feature or page |
+| `fix/` | Bug fix |
+| `chore/` | Cleanup, deps, config |
+| `content/` | Adding/updating static PDFs or Firestore content |
+
+## Before Creating a PR — Agent Checklist
+
+If you are an AI agent or developer preparing a PR, verify ALL of these before opening it:
+
+### Build & Lint
+- [ ] `npx next build` passes with zero errors — never open a PR with a broken build
+- [ ] No TypeScript errors (`error TS*` in build output)
+- [ ] No unused imports or variables (build will warn)
+
+### Security
+- [ ] No API keys, secrets, tokens, or real email addresses in any file
+- [ ] `.env.local` is NOT staged (`git status` — it must stay gitignored)
+- [ ] No hardcoded Firebase config — all values come from `process.env.NEXT_PUBLIC_*`
+- [ ] Firestore rules changes have been reviewed for security (no open writes)
+
+### Functionality
+- [ ] New pages have `"use client"` directive at the top
+- [ ] New pages are added to `NAV_LINKS` in `Navbar.tsx` and links in `Footer.tsx` (if user-facing)
+- [ ] All colors use CSS variables (`var(--bg-primary)`, etc.) — no hardcoded hex/rgb
+- [ ] PDF files in `public/materials/` have correct `fileUrl` with proper URL encoding in Firestore docs
+- [ ] Content viewer still works — don't add X-Frame-Options to `/materials/*`
+
+### Firestore
+- [ ] If you changed `firestore.rules`, note it in the PR — rules deploy separately from the app
+- [ ] New collections or fields are documented in this file's "Firestore Collections" section
+- [ ] Content docs follow the schema: `title`, `subject`, `subjectCode`, `semester`, `type`, `fileUrl`, `status`, `uploaderId`
+
+### PR Description
+- [ ] Title follows conventional format: `feat:`, `fix:`, `chore:`, `content:`
+- [ ] Body explains WHAT changed and WHY
+- [ ] If adding content: list which subjects/files were added
+- [ ] If changing Firestore rules: include the rule diff in the PR body
+
+### What NOT to Include in a PR
+- `.env.local` or any `.env*` file
+- `node_modules/`, `.next/`, build artifacts
+- Temporary seed/migration pages (remove before PR)
+- Changes to `package-lock.json` without corresponding `package.json` changes
+
 ## Do NOT
 
+- Push directly to `main` — always use a feature branch and PR
 - Hardcode API keys, emails, or Firebase config anywhere in source
 - Add X-Frame-Options headers to the `/materials/*` path
 - Use server components or server actions (the app is fully client-side)
 - Change Firestore security rules without deploying them separately
 - Commit `.env.local` or any `.env*` file
+- Merge your own PR without reviewer approval
