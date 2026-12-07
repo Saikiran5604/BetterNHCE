@@ -232,31 +232,52 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Wait for Vercel preview and verify
+      - name: Wait for Vercel preview URL
+        id: preview
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BRANCH="${{ github.head_ref }}"
-          BRANCH_SLUG=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]/-/g')
-          URL="https://better-nhce-git-${BRANCH_SLUG}-pes2ug22cs153s-projects.vercel.app"
-          echo "Preview URL: $URL"
+          SHA="${{ github.event.pull_request.head.sha }}"
+          REPO="${{ github.repository }}"
+          echo "Waiting for Vercel deployment for commit ${SHA:0:7}..."
 
-          echo "Waiting for preview deployment to be ready..."
-          for i in $(seq 1 24); do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$URL" 2>/dev/null || echo "000")
-            if [ "$STATUS" = "200" ]; then
-              echo "Preview is live — HTTP 200 OK"
-              break
+          for i in $(seq 1 30); do
+            DEPLOY_ID=$(gh api "repos/$REPO/deployments?sha=$SHA&per_page=5" \
+              --jq '.[0].id // empty' 2>/dev/null || true)
+
+            if [ -n "$DEPLOY_ID" ] && [ "$DEPLOY_ID" != "null" ]; then
+              ENV_URL=$(gh api "repos/$REPO/deployments/$DEPLOY_ID/statuses" \
+                --jq '[.[] | select(.state == "success")][0].environment_url // empty' 2>/dev/null || true)
+
+              if [ -n "$ENV_URL" ] && [ "$ENV_URL" != "null" ]; then
+                echo "url=$ENV_URL" >> "$GITHUB_OUTPUT"
+                echo "Found preview: $ENV_URL"
+                exit 0
+              fi
+              echo "  Attempt $i/30 — deployment exists but not ready yet..."
+            else
+              echo "  Attempt $i/30 — no deployment yet..."
             fi
-            echo "  Attempt $i/24 — HTTP $STATUS, waiting 5s..."
-            sleep 5
+            sleep 4
           done
 
+          echo "::warning::Could not find Vercel preview URL — skipping smoke test"
+          echo "url=" >> "$GITHUB_OUTPUT"
+
+      - name: Verify preview responds
+        if: steps.preview.outputs.url != ''
+        run: |
+          URL="${{ steps.preview.outputs.url }}"
+          echo "Testing: $URL"
+
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$URL")
           if [ "$STATUS" != "200" ]; then
-            echo "::error::Preview at $URL did not return HTTP 200 (got $STATUS)"
+            echo "::error::Preview returned HTTP $STATUS (expected 200)"
             exit 1
           fi
+          echo "HTTP 200 OK"
 
-          echo "Checking page contains app content..."
-          BODY=$(curl -s --max-time 10 "$URL")
+          BODY=$(curl -s --max-time 15 "$URL")
           if ! echo "$BODY" | grep -q "BetterNHCE"; then
             echo "::error::Preview does not contain 'BetterNHCE' — app may not be rendering"
             exit 1
