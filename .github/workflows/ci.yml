@@ -6,11 +6,20 @@ on:
   push:
     branches: [main]
 
+env:
+  NEXT_PUBLIC_FIREBASE_API_KEY: fake_key_for_ci
+  NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci.firebaseapp.com
+  NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-project
+  NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-project.appspot.com
+  NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+  NEXT_PUBLIC_FIREBASE_APP_ID: "1:000:web:000"
+  NEXT_PUBLIC_ADMIN_EMAILS: ci@example.com
+
 jobs:
+  # ── Build & Type Check ──
   build:
     name: Build & Type Check
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -22,13 +31,166 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type check & build
+      - name: TypeScript type check & build
         run: npx next build
+
+  # ── Security: No secrets in source ──
+  security:
+    name: Security Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for hardcoded API keys
+        run: |
+          echo "Scanning for hardcoded secrets..."
+          PATTERNS='AIzaSy|firebase.*=.*["\x27][A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|gho_[A-Za-z0-9]{36}|sk-[A-Za-z0-9]{20,}|-----BEGIN.*PRIVATE KEY|password\s*[:=]\s*["\x27][^"\x27]+'
+          FOUND=$(grep -rEn "$PATTERNS" --include="*.ts" --include="*.tsx" --include="*.js" --include="*.json" --include="*.md" --exclude-dir=node_modules --exclude-dir=.next --exclude="package-lock.json" --exclude="ci.yml" . || true)
+          if [ -n "$FOUND" ]; then
+            echo "::error::Potential secrets found in source code!"
+            echo "$FOUND"
+            exit 1
+          fi
+          echo "No hardcoded secrets found."
+
+      - name: Check no .env files committed
+        run: |
+          ENV_FILES=$(git ls-files '.env' '.env.local' '.env.production' '.env.development' 2>/dev/null || true)
+          if [ -n "$ENV_FILES" ]; then
+            echo "::error::Environment files found in git! These should be gitignored."
+            echo "$ENV_FILES"
+            exit 1
+          fi
+          echo "No .env files in repo."
+
+      - name: Check for exposed email addresses
+        run: |
+          EMAILS=$(grep -rEn '[a-zA-Z0-9._%+-]+@(gmail|yahoo|outlook|hotmail|katonic)\.[a-z]{2,}' --include="*.ts" --include="*.tsx" --include="*.json" --exclude-dir=node_modules --exclude-dir=.next --exclude="package-lock.json" . || true)
+          if [ -n "$EMAILS" ]; then
+            echo "::error::Real email addresses found in source code!"
+            echo "$EMAILS"
+            exit 1
+          fi
+          echo "No exposed emails found."
+
+  # ── Code Quality ──
+  code-quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check for console.log in pages (should use console.error for errors only)
+        run: |
+          LOGS=$(grep -rn 'console\.log' src/app/ src/components/ --include="*.tsx" --include="*.ts" || true)
+          if [ -n "$LOGS" ]; then
+            echo "::warning::console.log statements found (use console.error for errors only):"
+            echo "$LOGS"
+          fi
+
+      - name: Verify all pages have 'use client' directive
+        run: |
+          MISSING=""
+          for f in $(find src/app -name 'page.tsx'); do
+            FIRST=$(head -1 "$f" | tr -d '[:space:]')
+            if [ "$FIRST" != '"useclient";' ] && [ "$FIRST" != "'useclient';" ]; then
+              MISSING="$MISSING\n  $f"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Pages missing 'use client' directive:$MISSING"
+            exit 1
+          fi
+          echo "All pages have 'use client' directive."
+
+      - name: Check no hardcoded colors (should use CSS variables)
+        run: |
+          HARDCODED=$(grep -rEn '(color|background|border):\s*#[0-9a-fA-F]{3,8}' src/app/ src/components/ --include="*.tsx" || true)
+          FILTERED=$(echo "$HARDCODED" | grep -v 'globals.css' | grep -v '// ci-allow' | grep -v 'style={{' || true)
+          if [ -n "$FILTERED" ]; then
+            echo "::warning::Possible hardcoded colors found (prefer CSS variables):"
+            echo "$FILTERED"
+          fi
+
+  # ── Firestore Rules Validation ──
+  firestore-rules:
+    name: Firestore Rules Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check rules file exists
+        run: |
+          if [ ! -f firestore.rules ]; then
+            echo "::error::firestore.rules file is missing!"
+            exit 1
+          fi
+          echo "firestore.rules exists."
+
+      - name: Check for dangerous open writes
+        run: |
+          OPEN_WRITE=$(grep -n 'allow write: if true\|allow create: if true\|allow update: if true\|allow delete: if true' firestore.rules || true)
+          if [ -n "$OPEN_WRITE" ]; then
+            echo "::error::Dangerous open write rules found in firestore.rules!"
+            echo "$OPEN_WRITE"
+            exit 1
+          fi
+          echo "No open write rules found."
+
+      - name: Check rules were modified (notify reviewer)
+        run: |
+          if git diff origin/main --name-only 2>/dev/null | grep -q 'firestore.rules'; then
+            echo "::warning::firestore.rules was modified in this PR. Remember to deploy rules separately: firebase deploy --only firestore:rules"
+          fi
+
+  # ── PR Hygiene ──
+  pr-check:
+    name: PR Hygiene
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check PR title format
         env:
-          NEXT_PUBLIC_FIREBASE_API_KEY: fake_key_for_ci
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci.firebaseapp.com
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-project
-          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-project.appspot.com
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
-          NEXT_PUBLIC_FIREBASE_APP_ID: "1:000:web:000"
-          NEXT_PUBLIC_ADMIN_EMAILS: ci@example.com
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if echo "$PR_TITLE" | grep -qE '^(feat|fix|chore|content|ci|docs|refactor|style|test):'; then
+            echo "PR title follows conventional format."
+          else
+            echo "::warning::PR title should follow format: feat:|fix:|chore:|content:|ci:|docs:|refactor: — got: $PR_TITLE"
+          fi
+
+      - name: Check no temporary/seed pages
+        run: |
+          if [ -d "src/app/admin/seed" ]; then
+            echo "::error::Temporary seed page found (src/app/admin/seed). Remove before merging."
+            exit 1
+          fi
+          TEMP=$(find src/app -name '*temp*' -o -name '*migrate*' -o -name '*seed*' 2>/dev/null || true)
+          if [ -n "$TEMP" ]; then
+            echo "::error::Temporary pages found — remove before merging:"
+            echo "$TEMP"
+            exit 1
+          fi
+          echo "No temporary pages found."
+
+      - name: Check for large files
+        run: |
+          LARGE=$(find . -path ./node_modules -prune -o -path ./.next -prune -o -path ./.git -prune -o -type f -size +10M -print 2>/dev/null || true)
+          if [ -n "$LARGE" ]; then
+            echo "::warning::Large files (>10MB) found:"
+            echo "$LARGE"
+          fi
